@@ -1,0 +1,99 @@
+name: build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ilammy/setup-nasm@v1
+      - run: cargo test --release
+      - run: cargo build --release
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/SunnyStamp | Out-Null
+          Copy-Item target/release/sunnystamp.exe, target/release/sunnystamp-gui.exe, README.md dist/SunnyStamp/
+          Compress-Archive -Path dist/SunnyStamp/* -DestinationPath dist/SunnyStamp-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-x64, path: dist/SunnyStamp-windows-x64.zip }
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm libxkbcommon-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libwayland-dev
+      - run: cargo test --release
+      - run: cargo build --release
+      - name: Package
+        run: |
+          mkdir -p dist/SunnyStamp
+          cp target/release/sunnystamp target/release/sunnystamp-gui README.md assets/icon.png dist/SunnyStamp/
+          tar -C dist -czf dist/SunnyStamp-linux-x64.tar.gz SunnyStamp
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-x64, path: dist/SunnyStamp-linux-x64.tar.gz }
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
+      - run: brew install nasm
+      - run: cargo test --release
+      - run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+      - name: Universal binaries + SunnyStamp.app
+        run: |
+          mkdir -p dist/SunnyStamp
+          for b in sunnystamp sunnystamp-gui; do
+            lipo -create -output dist/SunnyStamp/$b \
+              target/aarch64-apple-darwin/release/$b target/x86_64-apple-darwin/release/$b
+          done
+          APP=dist/SunnyStamp/SunnyStamp.app/Contents
+          mkdir -p $APP/MacOS
+          cp dist/SunnyStamp/sunnystamp-gui $APP/MacOS/SunnyStamp
+          mkdir -p $APP/Resources icon.iconset
+          for s in 16 32 128 256 512; do
+            sips -z $s $s assets/icon.png --out icon.iconset/icon_${s}x${s}.png >/dev/null
+            sips -z $((s*2)) $((s*2)) assets/icon.png --out icon.iconset/icon_${s}x${s}@2x.png >/dev/null
+          done
+          iconutil -c icns icon.iconset -o $APP/Resources/SunnyStamp.icns
+          cat > $APP/Info.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>SunnyStamp</string>
+            <key>CFBundleExecutable</key><string>SunnyStamp</string>
+            <key>CFBundleIdentifier</key><string>app.sunnystamp</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleIconFile</key><string>SunnyStamp</string>
+            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+          cp README.md dist/SunnyStamp/
+          (cd dist && zip -qry SunnyStamp-macos-universal.zip SunnyStamp)
+      - uses: actions/upload-artifact@v4
+        with: { name: macos-universal, path: dist/SunnyStamp-macos-universal.zip }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with: { files: "dist/*" }
