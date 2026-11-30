@@ -1,6 +1,6 @@
 [package]
 name = "sunnystamp"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Stamps a signature watermark into the bottom-right corner of photos, picking black or white automatically."
 license = "MIT"

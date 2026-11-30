@@ -43,7 +43,7 @@ jobs:
         with: { name: linux-x64, path: dist/SunnyStamp-linux-x64.tar.gz }
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -78,7 +78,7 @@ jobs:
             <key>CFBundleIdentifier</key><string>app.sunnystamp</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleIconFile</key><string>SunnyStamp</string>
-            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>CFBundleShortVersionString</key><string>0.1.1</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict></plist>
           PLIST
